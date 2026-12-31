@@ -18,15 +18,22 @@ export async function getSessionFromRequest(req: NextRequest): Promise<StaffSess
 
   const { data: staff, error: staffErr } = await db
     .from("staff_users")
-    .select("id, clinic_id, role, full_name, email, doctor_id, active, clinics(code)")
+    .select("id, clinic_id, role, full_name, email, doctor_id, active")
     .eq("auth_uid", userData.user.id)
     .eq("active", true)
-    .single();
+    .maybeSingle();
 
   if (staffErr || !staff) return null;
 
-  const clinicRel = staff.clinics as { code?: string } | { code?: string }[] | null;
-  const clinicCode = Array.isArray(clinicRel) ? clinicRel[0]?.code ?? null : clinicRel?.code ?? null;
+  let clinicCode: string | null = null;
+  if (staff.clinic_id) {
+    const { data: clinicRow } = await db
+      .from("clinics")
+      .select("code")
+      .eq("id", staff.clinic_id)
+      .maybeSingle();
+    clinicCode = clinicRow?.code ?? null;
+  }
 
   return {
     authUid: userData.user.id,

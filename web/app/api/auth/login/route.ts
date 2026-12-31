@@ -15,8 +15,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Enter your password." }, { status: 400 });
     }
 
-    const db = getSupabaseServer();
-    const { data: authData, error: authErr } = await db.auth.signInWithPassword({
+    // Use a separate client for signInWithPassword so the service_role header
+    // on `db` is never overwritten by the signed-in user's JWT.
+    const authClient = getSupabaseServer();
+    const { data: authData, error: authErr } = await authClient.auth.signInWithPassword({
       email,
       password,
     });
@@ -28,22 +30,36 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const db = getSupabaseServer();
     const { data: staff, error: staffErr } = await db
       .from("staff_users")
-      .select("id, clinic_id, role, full_name, email, doctor_id, active, clinics(code)")
+      .select("id, clinic_id, role, full_name, email, doctor_id, active")
       .eq("auth_uid", authData.user.id)
       .eq("active", true)
-      .single();
+      .maybeSingle();
 
-    if (staffErr || !staff) {
+    if (staffErr) {
+      return NextResponse.json(
+        { error: `Role lookup failed: ${staffErr.message}` },
+        { status: 500 }
+      );
+    }
+    if (!staff) {
       return NextResponse.json(
         { error: "This account is not assigned to an active hospital role. Contact your admin." },
         { status: 403 }
       );
     }
 
-    const clinicRel = staff.clinics as { code?: string } | { code?: string }[] | null;
-    const clinicCode = Array.isArray(clinicRel) ? clinicRel[0]?.code ?? null : clinicRel?.code ?? null;
+    let clinicCode: string | null = null;
+    if (staff.clinic_id) {
+      const { data: clinicRow } = await db
+        .from("clinics")
+        .select("code")
+        .eq("id", staff.clinic_id)
+        .maybeSingle();
+      clinicCode = clinicRow?.code ?? null;
+    }
 
     const redirectTo = getHomePathForSession({
       authUid: authData.user.id,
