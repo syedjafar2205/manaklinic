@@ -1,0 +1,25 @@
+<!-- Keep both sections in normal flow. Mark up to twelve separate
+  rectangles that must stay clear, including the text and all controls.
+  Give the two slots the same aspect ratio and a size at each breakpoint.
+  Wrap the first picture once. Keep clipping and transforms INSIDE the
+  wrapper. Both slots must show a complete still with JS off. Use one
+  text equivalent for the picture. Keep buttons outside both slots. -->
+<div data-taste-carry>
+  <section>
+    <div data-carry-from>
+      <div><!-- The original picture, SVG or figure --></div>
+    </div>
+    <div data-carry-keep><!-- Local copy or action --></div>
+  </section>
+  <section>
+    <div data-carry-keep><!-- Keep this label clear too --></div>
+    <div data-carry-to aria-hidden="true">
+      <div><!-- The same picture as a still. Do not duplicate SVG IDs. --></div>
+    </div>
+  </section>
+</div>
+<!-- Load carry.css and defer carry.js once. Check data-carry-state.
+  moving = active. blocked = widen the gap. slots = check dimensions.
+  layout = remove outer transforms, clips or sticky positioning.
+  controls = move controls outside both slots. still = reduced motion. Dispatch taste:measure after a layout change,
+  taste:detach to unmount. For a fixed layer use the transition files instead. -->

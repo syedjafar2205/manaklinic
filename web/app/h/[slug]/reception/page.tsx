@@ -131,7 +131,7 @@ export default function HospitalReceptionLive() {
               </button>
             ))}
             <button onClick={loadData} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium">Refresh</button>
-            <Link href="/" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Company</Link>
+            <Link href="/company" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Company</Link>
           </div>
         </div>
       </header>

@@ -89,7 +89,7 @@ export default function DoctorDashboardLive() {
             <div className="text-[11px] font-semibold uppercase tracking-wide text-purple-600">Live Doctor Dashboard</div>
             <h1 className="text-lg font-bold">{doctorName || "Doctor"} · {clinicName || slug}</h1>
           </div>
-          <Link href="/" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Company</Link>
+          <Link href="/company" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Company</Link>
         </div>
       </header>
 

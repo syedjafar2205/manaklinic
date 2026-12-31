@@ -2,7 +2,62 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --mk-canvas: #f5f7f5;
+  --mk-surface: #ffffff;
+  --mk-sage: #e6ede9;
+  --mk-ink: #111c1a;
+  --mk-muted: #4b5d58;
+  --mk-line: #d4ddd8;
+  --mk-primary: #0d5c4e;
+  --mk-primary-hover: #0a4a3e;
+  --mk-urgent: #9e2a22;
+  --mk-urgent-bg: #faecea;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  font-family: var(--font-figtree), system-ui, -apple-system, sans-serif;
+  background-color: var(--mk-canvas);
+  color: var(--mk-ink);
+}
+
+.mk-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background-color: var(--mk-primary);
+  color: #ffffff;
+  font-weight: 600;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.mk-btn-primary:hover {
+  background-color: var(--mk-primary-hover);
+}
+
+.mk-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--mk-line);
+  background-color: var(--mk-surface);
+  color: var(--mk-ink);
+  font-weight: 500;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.mk-btn-secondary:hover {
+  border-color: var(--mk-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

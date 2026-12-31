@@ -1,224 +1,424 @@
-"use client";
-
-import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { InteractiveCallStage } from "@/components/website/InteractiveCallStage";
 
-interface HospitalHealth {
-  clinic_id: string;
-  clinic_slug: string;
-  hospital_name: string;
-  city: string;
-  state: string;
-  is_online: boolean;
-  whatsapp_connected: boolean;
-  voice_ai_connected: boolean;
-  active_doctors_count: number;
-  active_shifts_count: number;
-  last_automation_heartbeat: string | null;
-}
-
-// ClinicOS COMPANY (CEO) DASHBOARD — LIVE DATABASE ONLY, ZERO PATIENT PII
-export default function ClinicOSCompanyDashboard() {
-  const [records, setRecords] = useState<HospitalHealth[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedSlug, setSelectedSlug] = useState<string>("");
-
-  const [showAdd, setShowAdd] = useState(false);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [city, setCity] = useState("");
-  const [phone, setPhone] = useState("+91");
-  const [adminEmail, setAdminEmail] = useState("");
-  const [creating, setCreating] = useState(false);
-
-  async function loadHealth() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/company/health", { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to load hospital health");
-      setRecords(data.hospitals ?? []);
-      if (!selectedSlug && data.hospitals?.[0]?.clinic_slug) {
-        setSelectedSlug(data.hospitals[0].clinic_slug);
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Database unavailable");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadHealth();
-  }, []);
-
-  const selected = useMemo(
-    () => records.find((r) => r.clinic_slug === selectedSlug) ?? records[0] ?? null,
-    [records, selectedSlug]
-  );
-
-  async function handleProvision(e: React.FormEvent) {
-    e.preventDefault();
-    setCreating(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/company/hospitals", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          code,
-          city,
-          reception_phone_e164: phone,
-          admin_email: adminEmail,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Provision failed");
-      setName("");
-      setCode("");
-      setCity("");
-      setPhone("+91");
-      setAdminEmail("");
-      setShowAdd(false);
-      await loadHealth();
-      if (data.result?.code) setSelectedSlug(data.result.code);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Provision failed");
-    } finally {
-      setCreating(false);
-    }
-  }
-
+export default function ManaKlinicWebsite() {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/70">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500 font-bold text-slate-950">M</div>
-            <div>
-              <h1 className="text-base font-bold">ManaKlinic — Company Control Plane</h1>
-              <p className="text-xs text-slate-400">Live Database · System Health Only · Zero Patient PII</p>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={loadHealth} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800">
-              Refresh
-            </button>
-            <button onClick={() => setShowAdd((v) => !v)} className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400">
-              + Add Hospital ({records.length})
-            </button>
-          </div>
+    <div className="min-h-screen bg-[#f5f7f5] text-[#111c1a]">
+      {/* Top navigation */}
+      <header className="sticky top-0 z-30 border-b border-[#d4ddd8]/80 bg-[#f5f7f5]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <a href="#top" className="text-lg font-semibold tracking-tight text-[#111c1a]">
+            ManaKlinic
+          </a>
+
+          <nav className="hidden items-center gap-7 text-base font-normal text-[#4b5d58] md:flex">
+            <a href="#how-it-works" className="hover:text-[#111c1a]">
+              How it works
+            </a>
+            <a href="#sample-call" className="hover:text-[#111c1a]">
+              Sample call
+            </a>
+            <a href="#dashboards" className="hover:text-[#111c1a]">
+              Dashboards
+            </a>
+            <a href="#pricing" className="hover:text-[#111c1a]">
+              Pricing
+            </a>
+          </nav>
+
+          <a href="#book-demo" className="mk-btn-primary px-5 py-2.5 text-sm">
+            Book a demo
+          </a>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
-        {error && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-950/60 p-4 text-xs text-rose-200">
-            <strong>Live DB Error:</strong> {error}
-          </div>
-        )}
-
-        {showAdd && (
-          <form onSubmit={handleProvision} className="grid gap-2 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:grid-cols-6">
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Hospital Name *" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white sm:col-span-2" />
-            <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="CODE *" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm uppercase text-white" />
-            <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City *" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
-            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91..." className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
-            <button type="submit" disabled={creating} className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">
-              {creating ? "Creating..." : "Create Live"}
-            </button>
-            <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="Hospital Admin Email (optional)" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white sm:col-span-3" />
-          </form>
-        )}
-
-        {loading ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center text-sm text-slate-400">
-            Loading live hospital health...
-          </div>
-        ) : records.length === 0 ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center text-sm text-slate-400">
-            No hospitals provisioned in PostgreSQL yet. Click <strong>+ Add Hospital</strong> above to create your first live isolated hospital.
-          </div>
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <section className="space-y-2.5 lg:col-span-5">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Managed Hospitals ({records.length})
+      <main id="top">
+        {/* Section 1: Opening stage */}
+        <section className="mx-auto max-w-6xl px-5 pb-16 pt-12 sm:px-8 sm:pb-24 sm:pt-20">
+          <div className="grid gap-12 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <h1 className="text-[clamp(2.5rem,5.2vw,4.25rem)] font-semibold leading-[1.06] tracking-tight text-[#111c1a]">
+                Patients call in Telugu or Hindi. ManaKlinic books the shift token.
+              </h1>
+              <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#4b5d58]">
+                Every caller receives a WhatsApp confirmation with a live queue link, while each
+                hospital runs on its own separate reception and doctor dashboard.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <a href="#book-demo" className="mk-btn-primary px-6 py-3.5 text-base">
+                  Book a demo
+                </a>
+                <a href="#sample-call" className="mk-btn-secondary px-6 py-3.5 text-base">
+                  Try sample call
+                </a>
               </div>
-              {records.map((h) => (
-                <button
-                  key={h.clinic_id}
-                  onClick={() => setSelectedSlug(h.clinic_slug)}
-                  className={`w-full rounded-xl border p-4 text-left transition ${
-                    selected?.clinic_slug === h.clinic_slug
-                      ? "border-emerald-500 bg-slate-900"
-                      : "border-slate-800 bg-slate-900/40 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white">{h.hospital_name}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${h.is_online ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400"}`}>
-                      {h.is_online ? "HEALTHY" : "OFFLINE"}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-xs text-slate-400">
-                    {h.city}, {h.state} · {h.active_doctors_count} doctors · {h.active_shifts_count} shifts
-                  </div>
-                </button>
-              ))}
-            </section>
+            </div>
 
-            {selected && (
-              <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 lg:col-span-7">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-xs text-emerald-400">/{selected.clinic_slug}</div>
-                    <h2 className="mt-0.5 text-xl font-bold text-white">{selected.hospital_name}</h2>
-                    <p className="text-xs text-slate-400">
-                      Last heartbeat: {selected.last_automation_heartbeat ? new Date(selected.last_automation_heartbeat).toLocaleString("en-IN") : "No bookings yet"}
-                    </p>
+            {/* Dominant stage prop: single clean patient queue sheet */}
+            <div className="lg:col-span-5">
+              <div className="mx-auto max-w-[330px] overflow-hidden rounded-[2.25rem] border border-[#111c1a]/12 bg-white p-3.5 shadow-[0_24px_60px_-24px_rgba(17,28,26,0.18)]">
+                <div className="overflow-hidden rounded-[1.7rem] bg-[#f5f7f5]">
+                  <div className="bg-[#0d5c4e] px-5 py-5 text-white">
+                    <div className="text-xs text-white/80">Sample patient link</div>
+                    <div className="mt-1 text-lg font-semibold">Morning shift queue</div>
                   </div>
-                  <span className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-400">
-                    ZERO PII EXPOSED
-                  </span>
-                </div>
-
-                <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                  {[
-                    ["AI Voice (Telugu + Hindi)", selected.voice_ai_connected],
-                    ["WhatsApp Cloud API", selected.whatsapp_connected],
-                    ["Shift Token Scheduler", selected.active_shifts_count > 0],
-                  ].map(([label, ok]) => (
-                    <div key={String(label)} className="rounded-lg border border-slate-800 bg-slate-950 p-3.5">
-                      <div className="text-[11px] text-slate-400">{label}</div>
-                      <div className={`mt-1 text-sm font-bold ${ok ? "text-emerald-400" : "text-amber-400"}`}>
-                        {ok ? "● Connected" : "● Pending Setup"}
+                  <div className="space-y-4 bg-white p-5">
+                    <div className="flex items-end justify-between">
+                      <div>
+                        <div className="text-xs text-[#4b5d58]">Your token</div>
+                        <div className="text-4xl font-semibold tracking-tight text-[#111c1a]">
+                          #8
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs text-[#4b5d58]">Now serving</div>
+                        <div className="text-2xl font-semibold text-[#0d5c4e]">#3</div>
                       </div>
                     </div>
-                  ))}
+                    <div className="h-2.5 overflow-hidden rounded-full bg-[#e6ede9]">
+                      <div className="h-full w-2/5 rounded-full bg-[#0d5c4e]" />
+                    </div>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-[#4b5d58]">Patients ahead</span>
+                        <span className="font-medium">4</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#4b5d58]">Estimated wait</span>
+                        <span className="font-medium">About 48 min</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#4b5d58]">Doctor room</span>
+                        <span className="font-medium">Room 101</span>
+                      </div>
+                    </div>
+                    <p className="border-t border-[#e6ede9] pt-3 text-xs text-[#4b5d58]">
+                      Other patient names and phone numbers are never shown on this link.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: How one visit works */}
+        <section id="how-it-works" className="border-t border-[#d4ddd8] bg-white py-16 sm:py-24">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <h2 className="max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">
+              One phone call carries the visit from booking to report delivery.
+            </h2>
+            <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#4b5d58]">
+              Patients from nearby towns and villages do not need to install an app or type long
+              messages.
+            </p>
+
+            <div className="mt-12 grid gap-x-10 gap-y-8 md:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <h3 className="text-lg font-semibold">Call in Telugu or Hindi</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                  The phone assistant hears the first sentence and replies in that language without
+                  asking for a menu choice.
+                </p>
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold">Get a shift token</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                  The booking matches the doctor’s morning or evening hours and stops when the
+                  token cap is full.
+                </p>
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold">Track from home</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                  A WhatsApp link shows the token number, how many patients are ahead, and an
+                  estimated wait time.
+                </p>
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold">Receive reports and follow-up</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                  After the visit, the patient gets a thank-you message, an expiring report link,
+                  and the doctor’s next visit date.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Full-width interactive call stage */}
+        <section id="sample-call" className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
+          <div className="mb-8 max-w-2xl">
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              Hear how ManaKlinic handles a call, a full shift, and an emergency.
+            </h2>
+            <p className="mt-3 text-base leading-relaxed text-[#4b5d58]">
+              Select a scripted scenario below to see the response and how the patient’s live queue
+              updates.
+            </p>
+          </div>
+          <InteractiveCallStage />
+        </section>
+
+        {/* Section 4: Scale change — proportional shift capacity */}
+        <section className="border-y border-[#d4ddd8] bg-[#e6ede9]/55 py-16 sm:py-24">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+              <div className="lg:col-span-5">
+                <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                  Doctor hours set the token limit automatically.
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-[#4b5d58]">
+                  Set separate caps for morning and evening shifts. Walk-ins, WhatsApp bookings,
+                  and phone calls all draw from the same database lock so two patients never get
+                  the same slot.
+                </p>
+              </div>
+
+              <div className="space-y-6 rounded-3xl border border-[#d4ddd8] bg-white p-6 sm:p-8 lg:col-span-7">
+                <div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-base font-semibold">Morning shift</span>
+                    <span className="text-sm text-[#4b5d58]">10:00 AM – 2:00 PM</span>
+                  </div>
+                  <div className="mt-3 flex h-10 overflow-hidden rounded-xl bg-[#f5f7f5]">
+                    <div
+                      className="flex items-center bg-[#0d5c4e] px-3 text-xs font-medium text-white"
+                      style={{ width: "80%" }}
+                    >
+                      16 booked · 4 open
+                    </div>
+                  </div>
+                  <div className="mt-2 flex justify-between text-xs text-[#4b5d58]">
+                    <span>Sample cap: 20 tokens</span>
+                    <span>Average visit: 12 minutes</span>
+                  </div>
                 </div>
 
-                <div className="mt-6 border-t border-slate-800 pt-5">
-                  <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Isolated Hospital Links
+                <div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-base font-semibold">Evening shift</span>
+                    <span className="text-sm text-[#4b5d58]">5:00 PM – 10:00 PM</span>
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <Link href={`/h/${selected.clinic_slug}/reception`} className="rounded-lg bg-indigo-600 px-3 py-3 text-center text-xs font-bold text-white hover:bg-indigo-500">
-                      Reception Dashboard ↗
-                    </Link>
-                    <Link href={`/h/${selected.clinic_slug}/doctor`} className="rounded-lg bg-purple-600 px-3 py-3 text-center text-xs font-bold text-white hover:bg-purple-500">
-                      Doctor Dashboard ↗
-                    </Link>
+                  <div className="mt-3 flex h-10 overflow-hidden rounded-xl bg-[#f5f7f5]">
+                    <div
+                      className="flex items-center bg-[#1f7a68] px-3 text-xs font-medium text-white"
+                      style={{ width: "44%" }}
+                    >
+                      11 booked
+                    </div>
+                    <div className="flex items-center px-3 text-xs text-[#4b5d58]">14 open</div>
+                  </div>
+                  <div className="mt-2 flex justify-between text-xs text-[#4b5d58]">
+                    <span>Sample cap: 25 tokens</span>
+                    <span>Emergency override available at desk</span>
                   </div>
                 </div>
-              </section>
-            )}
+              </div>
+            </div>
           </div>
-        )}
+        </section>
+
+        {/* Section 5: What reception uses daily */}
+        <section id="dashboards" className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
+            <div className="lg:col-span-5">
+              <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                Built for daily work at the front desk.
+              </h2>
+              <p className="mt-4 text-base leading-relaxed text-[#4b5d58]">
+                No extra charts or cluttered menus. Reception staff issue walk-in tokens, mark
+                arrivals, flag urgent cases, and move patients into the doctor’s room in seconds.
+              </p>
+            </div>
+            <div className="rounded-3xl border border-[#d4ddd8] bg-white p-6 sm:p-8 lg:col-span-7">
+              <div className="divide-y divide-[#e6ede9]">
+                {[
+                  ["Instant walk-in token", "Creates the next shift token and stops automatically when the shift limit is reached."],
+                  ["Emergency priority", "Flags urgent arrivals so staff can move them ahead without cancelling regular tokens."],
+                  ["Live queue status", "Shows confirmed, checked-in, in-consultation, and no-show patients per doctor."],
+                  ["Automatic reminders", "Sends scheduled WhatsApp reminders before the visit so fewer patients forget."],
+                ].map(([title, desc]) => (
+                  <div key={title} className="grid gap-1 py-4 first:pt-0 last:pb-0 sm:grid-cols-12 sm:gap-4">
+                    <div className="font-semibold text-[#111c1a] sm:col-span-5">{title}</div>
+                    <p className="text-sm leading-relaxed text-[#4b5d58] sm:col-span-7">{desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 6: What doctors see */}
+        <section className="border-t border-[#d4ddd8] bg-white py-16 sm:py-24">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+              <div className="order-2 rounded-3xl border border-[#d4ddd8] bg-[#f5f7f5] p-6 sm:p-8 lg:order-1 lg:col-span-7">
+                <div className="grid grid-cols-3 gap-4 border-b border-[#d4ddd8] pb-5">
+                  <div>
+                    <div className="text-xs text-[#4b5d58]">Visited today</div>
+                    <div className="mt-1 text-2xl font-semibold">14</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[#4b5d58]">Waiting</div>
+                    <div className="mt-1 text-2xl font-semibold">6</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[#4b5d58]">Shift limit</div>
+                    <div className="mt-1 text-2xl font-semibold">20</div>
+                  </div>
+                </div>
+                <div className="mt-5 space-y-3 text-sm">
+                  <div className="rounded-2xl bg-white p-4">
+                    <div className="font-semibold">Token #5 · Morning shift</div>
+                    <div className="mt-1 text-[#4b5d58]">
+                      Write a short clinical note, pick the next follow-up date, and complete the
+                      visit.
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-[#e6ede9] px-4 py-3 text-xs font-medium text-[#0d5c4e]">
+                    Sample screen: completing a visit saves the follow-up date and sends the report
+                    link on WhatsApp.
+                  </div>
+                </div>
+              </div>
+
+              <div className="order-1 lg:order-2 lg:col-span-5">
+                <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                  One quiet screen for doctors.
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-[#4b5d58]">
+                  Doctors see today’s visit count, waiting tokens, and shift cap. After the
+                  consultation, they enter a brief note, choose a follow-up date, and send the
+                  report directly to the patient’s WhatsApp.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 7: Hospital isolation and privacy */}
+        <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
+          <div className="max-w-2xl">
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              Every hospital stays separate.
+            </h2>
+            <p className="mt-4 text-base leading-relaxed text-[#4b5d58]">
+              Hospital records are never mixed together, and ManaKlinic’s company health screen
+              does not display patient names, phone numbers, or clinical notes.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            <div className="rounded-2xl border border-[#d4ddd8] bg-white p-6">
+              <h3 className="text-lg font-semibold">Separate hospital links</h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                Each hospital receives its own reception URL, doctor URL, and PostgreSQL
+                row-level isolation keyed to its clinic ID.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#d4ddd8] bg-white p-6">
+              <h3 className="text-lg font-semibold">Private report storage</h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                Prescriptions and lab reports stay in a private storage bucket and go out through
+                time-limited signed links.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#d4ddd8] bg-white p-6">
+              <h3 className="text-lg font-semibold">Emergency bypass first</h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                Calls mentioning chest pain, breathing trouble, or severe bleeding stop booking
+                immediately and instruct the caller to dial 108 or 112.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#d4ddd8] bg-white p-6">
+              <h3 className="text-lg font-semibold">No double-booking</h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#4b5d58]">
+                Database locks prevent two callers—or a caller and a walk-in—from receiving the
+                same slot or exceeding the shift limit.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 8: Straight pricing and demo request */}
+        <section id="pricing" className="border-t border-[#d4ddd8] bg-white py-16 sm:py-24">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              Clear monthly plans.
+            </h2>
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-[#4b5d58]">
+              WhatsApp message charges from Meta and phone carrier minutes are billed directly to
+              each hospital’s own account. All plans default to Pay at Clinic for rural callers.
+            </p>
+
+            <div className="mt-10 overflow-x-auto rounded-2xl border border-[#d4ddd8]">
+              <table className="w-full min-w-[600px] text-left text-sm">
+                <thead className="bg-[#f5f7f5] text-[#4b5d58]">
+                  <tr>
+                    <th className="px-6 py-4 font-semibold">Plan</th>
+                    <th className="px-6 py-4 font-semibold">Best for</th>
+                    <th className="px-6 py-4 font-semibold">One-time setup</th>
+                    <th className="px-6 py-4 font-semibold">Monthly fee</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e6ede9]">
+                  <tr>
+                    <td className="px-6 py-4 font-semibold">Starter</td>
+                    <td className="px-6 py-4 text-[#4b5d58]">Single-doctor clinic with WhatsApp and live queue</td>
+                    <td className="px-6 py-4">₹15,000</td>
+                    <td className="px-6 py-4 font-semibold">₹3,999 / month</td>
+                  </tr>
+                  <tr>
+                    <td className="px-6 py-4 font-semibold">Growth</td>
+                    <td className="px-6 py-4 text-[#4b5d58]">2–5 doctors, shift caps, reminders, and follow-ups</td>
+                    <td className="px-6 py-4">₹25,000</td>
+                    <td className="px-6 py-4 font-semibold">₹6,999 / month</td>
+                  </tr>
+                  <tr>
+                    <td className="px-6 py-4 font-semibold">Hospital</td>
+                    <td className="px-6 py-4 text-[#4b5d58]">6+ doctors, Telugu/Hindi AI phone line, and report delivery</td>
+                    <td className="px-6 py-4">₹45,000</td>
+                    <td className="px-6 py-4 font-semibold">₹11,999 / month</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div
+              id="book-demo"
+              className="mt-14 flex flex-col items-start justify-between gap-6 rounded-3xl bg-[#0d5c4e] p-8 text-white sm:flex-row sm:items-center sm:p-10"
+            >
+              <div className="max-w-xl">
+                <h3 className="text-2xl font-semibold sm:text-3xl">
+                  See ManaKlinic with your own hospital shifts.
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-white/85">
+                  Bring one doctor’s morning and evening timings. We set up a live test instance
+                  with your hospital name and walk your staff through booking and check-in.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href="/company"
+                  className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#0d5c4e] hover:bg-[#e6ede9]"
+                >
+                  Open control plane
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
+
+      <footer className="border-t border-[#d4ddd8] bg-[#f5f7f5] py-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 text-sm text-[#4b5d58] sm:px-8">
+          <span>ManaKlinic — Clinic phone and queue automation</span>
+          <span>
+            AI does not diagnose or prescribe. Emergency calls are directed to 108 or 112.
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

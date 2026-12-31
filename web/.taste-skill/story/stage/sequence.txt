@@ -1,0 +1,35 @@
+Use these as editing notes. Replace unsupported steps with real evidence. Keep these notes off the page.
+
+Move the prop to a full-width demo. Return it in miniature on change.
+Move one picture between sections. See carry.html. Fill carry-template.html with your own art. Mark text and actions with data-carry-keep. If space runs out, keep the stills.
+
+Decision
+Show what someone can decide. Keep the numbers behind that choice visible.
+
+Scope (piece-2)
+Name the selection and time period behind the answer.
+Pair one answer with a small example.
+
+Try it (piece-3)
+Change a real filter or choice. Recompute the answer.
+Hold the control under the result.
+
+Evidence (piece-4)
+Expose the records behind this selection with their units.
+Line up the facts. Leave the heading outside the list.
+
+Exception (piece-5)
+Inspect one record that could change the decision.
+Keep the whole nearby for scale.
+
+Alternative (piece-6)
+Compare a second valid selection at the same scale.
+Compare at one scale under a shared heading.
+
+Consequence (piece-7)
+Return to the result in use, including any unresolved limits.
+Let the name extend beyond the image.
+
+Continue (piece-8)
+Carry the chosen scope into the supported next step.
+Bring back the chosen item next to the final step.

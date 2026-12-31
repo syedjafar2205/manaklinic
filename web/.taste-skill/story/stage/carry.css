@@ -1,0 +1,18 @@
+[data-taste-carry] {
+  isolation: isolate;
+  overflow: clip;
+}
+[data-carry-from] > :first-child {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  transform-origin: 0 0;
+  transform: var(--ts-carry, none);
+}
+[data-carry-state="moving"] [data-carry-to] > * {
+  visibility: hidden;
+}
+@media print, (prefers-reduced-motion: reduce) {
+  [data-carry-from] > :first-child { transform: none; }
+  [data-carry-state="moving"] [data-carry-to] > * { visibility: visible; }
+}
