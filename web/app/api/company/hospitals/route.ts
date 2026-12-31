@@ -1,31 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServer, slugToCode } from "@/lib/supabase";
+import { requireSuperAdmin } from "@/lib/auth";
+import { isValidE164 } from "@/lib/guards";
 
-// Provisions a brand-new isolated hospital via PostgreSQL RPC `provision_new_clinic`
-// and inserts default Morning (10-2, max 20) & Evening (5-10, max 25) shift caps.
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSuperAdmin(req);
+    if (auth instanceof NextResponse) return auth;
+
     const body = await req.json();
     const name = String(body.name || "").trim();
     const city = String(body.city || "").trim();
-    const state = String(body.state || "Telangana").trim();
+    const state = String(body.state || "").trim();
     const phone = String(body.reception_phone_e164 || "").trim();
-    const adminEmail = String(body.admin_email || "").trim();
+    const adminEmail = String(body.admin_email || "").trim().toLowerCase();
 
-    if (!name || !phone) {
+    if (!name) return NextResponse.json({ error: "Enter the hospital name." }, { status: 400 });
+    if (!city) return NextResponse.json({ error: "Enter the city or town." }, { status: 400 });
+    if (!state) return NextResponse.json({ error: "Enter the state." }, { status: 400 });
+    if (!isValidE164(phone)) {
       return NextResponse.json(
-        { error: "name and reception_phone_e164 are required" },
+        { error: "Enter a valid phone number starting with +91 (for example +919876543210)." },
         { status: 400 }
       );
     }
 
     const code = slugToCode(body.code || name);
-    const db = getSupabaseServer();
+    if (!code) return NextResponse.json({ error: "Enter a short hospital code." }, { status: 400 });
 
+    const db = getSupabaseServer();
     const payload = {
       code,
       name,
-      city: city || "Hyderabad",
+      city,
       state,
       reception_phone_e164: phone,
       admin_email: adminEmail || undefined,

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 
 interface DoctorRow {
   id: string;
@@ -34,6 +34,7 @@ interface ApptRow {
 
 export default function HospitalReceptionLive() {
   const params = useParams<{ slug: string }>();
+  const router = useRouter();
   const slug = params.slug;
 
   const [clinicName, setClinicName] = useState("");
@@ -55,6 +56,10 @@ export default function HospitalReceptionLive() {
     setError(null);
     try {
       const res = await fetch(`/api/hospitals/${slug}/appointments`, { cache: "no-store" });
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load hospital");
       setClinicName(data.clinic.name);
@@ -131,7 +136,7 @@ export default function HospitalReceptionLive() {
               </button>
             ))}
             <button onClick={loadData} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium">Refresh</button>
-            <Link href="/company" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Company</Link>
+            <button onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Sign out</button>
           </div>
         </div>
       </header>

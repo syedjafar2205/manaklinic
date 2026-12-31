@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase";
+import { requireClinicStaff } from "@/lib/auth";
+import { isAllowedTransition } from "@/lib/guards";
 
 const ALLOWED_STATUSES = new Set([
   "confirmed",
@@ -23,6 +25,31 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid appointment status" }, { status: 400 });
     }
 
+    const db = getSupabaseServer();
+    const { data: existing, error: exErr } = await db
+      .from("appointments")
+      .select("id, clinic_id, doctor_id, status")
+      .eq("id", id)
+      .single();
+
+    if (exErr || !existing) {
+      return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
+    }
+
+    const auth = await requireClinicStaff(req, existing.clinic_id);
+    if (auth instanceof NextResponse) return auth;
+
+    if (auth.role === "doctor" && auth.doctorId && existing.doctor_id !== auth.doctorId) {
+      return NextResponse.json({ error: "Doctors can only update their own tokens." }, { status: 403 });
+    }
+
+    if (!isAllowedTransition(existing.status, status)) {
+      return NextResponse.json(
+        { error: `Cannot change status from ${existing.status} to ${status}.` },
+        { status: 409 }
+      );
+    }
+
     const patch: Record<string, unknown> = { status };
     if (status === "checked_in") patch.checked_in_at = new Date().toISOString();
     if (status === "in_consultation") patch.consultation_started_at = new Date().toISOString();
@@ -31,7 +58,6 @@ export async function PATCH(
     if (typeof body.clinical_note === "string") patch.clinical_note = body.clinical_note;
     if (body.doctor_followup_date) patch.doctor_followup_date = body.doctor_followup_date;
 
-    const db = getSupabaseServer();
     const { data, error } = await db
       .from("appointments")
       .update(patch)
@@ -40,10 +66,9 @@ export async function PATCH(
       .single();
 
     if (error || !data) {
-      return NextResponse.json({ error: error?.message || "Appointment not found" }, { status: 404 });
+      return NextResponse.json({ error: error?.message || "Update failed" }, { status: 500 });
     }
 
-    // Optional live trigger to n8n WF-05 for WhatsApp Thank-You + Signed PDF report delivery
     const reportWebhook = process.env.N8N_REPORT_WEBHOOK_URL;
     if (status === "completed" && body.send_report && reportWebhook && body.signed_pdf_url && body.phone_e164) {
       await fetch(reportWebhook, {

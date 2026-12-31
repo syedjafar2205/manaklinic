@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 
 interface ApptRow {
   id: string;
@@ -17,6 +16,7 @@ interface ApptRow {
 
 export default function DoctorDashboardLive() {
   const params = useParams<{ slug: string }>();
+  const router = useRouter();
   const slug = params.slug;
 
   const [clinicName, setClinicName] = useState("");
@@ -32,6 +32,10 @@ export default function DoctorDashboardLive() {
     setError(null);
     try {
       const res = await fetch(`/api/hospitals/${slug}/appointments`, { cache: "no-store" });
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load");
       setClinicName(data.clinic.name);
@@ -89,7 +93,7 @@ export default function DoctorDashboardLive() {
             <div className="text-[11px] font-semibold uppercase tracking-wide text-purple-600">Live Doctor Dashboard</div>
             <h1 className="text-lg font-bold">{doctorName || "Doctor"} · {clinicName || slug}</h1>
           </div>
-          <Link href="/company" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Company</Link>
+          <button onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600">Sign out</button>
         </div>
       </header>
 

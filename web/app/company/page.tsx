@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 interface HospitalHealth {
   clinic_id: string;
@@ -17,11 +17,13 @@ interface HospitalHealth {
   last_automation_heartbeat: string | null;
 }
 
-// ClinicOS COMPANY (CEO) DASHBOARD — LIVE DATABASE ONLY, ZERO PATIENT PII
-export default function ClinicOSCompanyDashboard() {
+// ManaKlinic Company (CEO) Control Plane — Authenticated, Health-Only, Zero Patient PII
+export default function CompanyControlPlane() {
+  const router = useRouter();
   const [records, setRecords] = useState<HospitalHealth[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [selectedSlug, setSelectedSlug] = useState<string>("");
 
   const [showAdd, setShowAdd] = useState(false);
@@ -38,6 +40,10 @@ export default function ClinicOSCompanyDashboard() {
     setError(null);
     try {
       const res = await fetch("/api/company/health", { cache: "no-store" });
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load hospital health");
       setRecords(data.hospitals ?? []);
@@ -87,6 +93,7 @@ export default function ClinicOSCompanyDashboard() {
       setShowAdd(false);
       await loadHealth();
       if (data.result?.code) setSelectedSlug(data.result.code);
+      setNotice("Hospital provisioned. Copy the invite links below for that hospital's staff.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Provision failed");
     } finally {
@@ -94,127 +101,172 @@ export default function ClinicOSCompanyDashboard() {
     }
   }
 
+  async function toggleActive(h: HospitalHealth) {
+    setError(null);
+    const res = await fetch(`/api/company/hospitals/${h.clinic_id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: !h.is_online }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Could not update hospital status.");
+      return;
+    }
+    setNotice(`${h.hospital_name} is now ${!h.is_online ? "active" : "paused"}.`);
+    await loadHealth();
+  }
+
+  async function copyLink(path: string, label: string) {
+    const full = `${window.location.origin}${path}`;
+    await navigator.clipboard.writeText(full);
+    setNotice(`Copied ${label} link: ${full}`);
+    setTimeout(() => setNotice(null), 4000);
+  }
+
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+  }
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/70">
+    <div className="min-h-screen bg-[#f5f7f5] text-[#111c1a]">
+      <header className="border-b border-[#d4ddd8] bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500 font-bold text-slate-950">M</div>
-            <div>
-              <h1 className="text-base font-bold">ManaKlinic — Company Control Plane</h1>
-              <p className="text-xs text-slate-400">Live Database · System Health Only · Zero Patient PII</p>
-            </div>
+          <div>
+            <h1 className="text-base font-semibold">ManaKlinic — Company Health</h1>
+            <p className="text-xs text-[#4b5d58]">System status only · Zero patient data shown here</p>
           </div>
-          <div className="flex gap-2">
-            <button onClick={loadHealth} className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800">
+          <div className="flex flex-wrap gap-2">
+            <button onClick={loadHealth} className="mk-btn-secondary px-3.5 py-2 text-xs">
               Refresh
             </button>
-            <button onClick={() => setShowAdd((v) => !v)} className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400">
-              + Add Hospital ({records.length})
+            <button onClick={() => setShowAdd((v) => !v)} className="mk-btn-primary px-4 py-2 text-xs">
+              Add hospital
+            </button>
+            <button onClick={signOut} className="mk-btn-secondary px-3.5 py-2 text-xs">
+              Sign out
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+      <main className="mx-auto max-w-6xl space-y-5 px-6 py-6">
         {error && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-950/60 p-4 text-xs text-rose-200">
-            <strong>Live DB Error:</strong> {error}
+          <div role="alert" className="rounded-xl border border-[#9e2a22]/30 bg-[#faecea] p-4 text-xs text-[#9e2a22]">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="rounded-xl border border-[#0d5c4e]/30 bg-[#e6ede9] p-4 text-xs text-[#0d5c4e]">
+            {notice}
           </div>
         )}
 
         {showAdd && (
-          <form onSubmit={handleProvision} className="grid gap-2 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:grid-cols-6">
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Hospital Name *" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white sm:col-span-2" />
-            <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="CODE *" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm uppercase text-white" />
-            <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City *" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
-            <input required value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="State *" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
-            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91..." className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
-            <button type="submit" disabled={creating} className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50 sm:col-span-2">
-              {creating ? "Creating..." : "Create Live Hospital"}
+          <form onSubmit={handleProvision} className="grid gap-3 rounded-2xl border border-[#d4ddd8] bg-white p-5 sm:grid-cols-6">
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Hospital name *" className="rounded-xl border border-[#d4ddd8] px-3 py-2 text-sm sm:col-span-2" />
+            <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Short code *" className="rounded-xl border border-[#d4ddd8] px-3 py-2 text-sm uppercase" />
+            <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City *" className="rounded-xl border border-[#d4ddd8] px-3 py-2 text-sm" />
+            <input required value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder="State *" className="rounded-xl border border-[#d4ddd8] px-3 py-2 text-sm" />
+            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91..." className="rounded-xl border border-[#d4ddd8] px-3 py-2 text-sm" />
+            <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="Hospital admin email (optional)" className="rounded-xl border border-[#d4ddd8] px-3 py-2 text-sm sm:col-span-4" />
+            <button type="submit" disabled={creating} className="mk-btn-primary py-2 text-xs disabled:opacity-50 sm:col-span-2">
+              {creating ? "Creating..." : "Create hospital"}
             </button>
-            <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="Hospital Admin Email (optional)" className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white sm:col-span-4" />
           </form>
         )}
 
         {loading ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center text-sm text-slate-400">
-            Loading live hospital health...
+          <div className="rounded-2xl border border-[#d4ddd8] bg-white p-10 text-center text-sm text-[#4b5d58]">
+            Loading hospital health...
           </div>
         ) : records.length === 0 ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center text-sm text-slate-400">
-            No hospitals provisioned in PostgreSQL yet. Click <strong>+ Add Hospital</strong> above to create your first live isolated hospital.
+          <div className="rounded-2xl border border-[#d4ddd8] bg-white p-10 text-center text-sm text-[#4b5d58]">
+            No hospitals yet. Click <strong>Add hospital</strong> to create the first isolated instance.
           </div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
             <section className="space-y-2.5 lg:col-span-5">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Managed Hospitals ({records.length})
-              </div>
               {records.map((h) => (
                 <button
                   key={h.clinic_id}
                   onClick={() => setSelectedSlug(h.clinic_slug)}
-                  className={`w-full rounded-xl border p-4 text-left transition ${
+                  className={`w-full rounded-2xl border p-4 text-left transition ${
                     selected?.clinic_slug === h.clinic_slug
-                      ? "border-emerald-500 bg-slate-900"
-                      : "border-slate-800 bg-slate-900/40 hover:border-slate-700"
+                      ? "border-[#0d5c4e] bg-white"
+                      : "border-[#d4ddd8] bg-white/60 hover:bg-white"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white">{h.hospital_name}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${h.is_online ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400"}`}>
-                      {h.is_online ? "HEALTHY" : "OFFLINE"}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{h.hospital_name}</span>
+                    <span className={`text-xs font-medium ${h.is_online ? "text-[#0d5c4e]" : "text-[#9e2a22]"}`}>
+                      {h.is_online ? "Active" : "Paused"}
                     </span>
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
-                    {h.city}, {h.state} · {h.active_doctors_count} doctors · {h.active_shifts_count} shifts
+                  <div className="mt-1 text-xs text-[#4b5d58]">
+                    {h.city}, {h.state} · {h.active_doctors_count} doctor(s) · {h.active_shifts_count} shift(s)
                   </div>
                 </button>
               ))}
             </section>
 
             {selected && (
-              <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 lg:col-span-7">
-                <div className="flex flex-wrap items-start justify-between gap-2">
+              <section className="rounded-2xl border border-[#d4ddd8] bg-white p-6 lg:col-span-7">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="font-mono text-xs text-emerald-400">/{selected.clinic_slug}</div>
-                    <h2 className="mt-0.5 text-xl font-bold text-white">{selected.hospital_name}</h2>
-                    <p className="text-xs text-slate-400">
-                      Last heartbeat: {selected.last_automation_heartbeat ? new Date(selected.last_automation_heartbeat).toLocaleString("en-IN") : "No bookings yet"}
+                    <div className="text-xs text-[#4b5d58]">Code: {selected.clinic_slug}</div>
+                    <h2 className="mt-0.5 text-xl font-semibold">{selected.hospital_name}</h2>
+                    <p className="text-xs text-[#4b5d58]">
+                      Last heartbeat:{" "}
+                      {selected.last_automation_heartbeat
+                        ? new Date(selected.last_automation_heartbeat).toLocaleString("en-IN")
+                        : "No bookings yet"}
                     </p>
                   </div>
-                  <span className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-400">
-                    ZERO PII EXPOSED
-                  </span>
+                  <button
+                    onClick={() => toggleActive(selected)}
+                    className="mk-btn-secondary px-3.5 py-1.5 text-xs"
+                  >
+                    {selected.is_online ? "Pause hospital" : "Resume hospital"}
+                  </button>
                 </div>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-3">
                   {[
-                    ["AI Voice (Telugu + Hindi)", selected.voice_ai_connected],
+                    ["AI phone line", selected.voice_ai_connected],
                     ["WhatsApp Cloud API", selected.whatsapp_connected],
-                    ["Shift Token Scheduler", selected.active_shifts_count > 0],
+                    ["Shift scheduler", selected.active_shifts_count > 0],
                   ].map(([label, ok]) => (
-                    <div key={String(label)} className="rounded-lg border border-slate-800 bg-slate-950 p-3.5">
-                      <div className="text-[11px] text-slate-400">{label}</div>
-                      <div className={`mt-1 text-sm font-bold ${ok ? "text-emerald-400" : "text-amber-400"}`}>
-                        {ok ? "● Connected" : "● Pending Setup"}
+                    <div key={String(label)} className="rounded-xl bg-[#f5f7f5] p-3.5">
+                      <div className="text-xs text-[#4b5d58]">{label}</div>
+                      <div className={`mt-1 text-sm font-semibold ${ok ? "text-[#0d5c4e]" : "text-[#4b5d58]"}`}>
+                        {ok ? "Connected" : "Pending setup"}
                       </div>
                     </div>
                   ))}
                 </div>
 
-                <div className="mt-6 border-t border-slate-800 pt-5">
-                  <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Isolated Hospital Links
-                  </div>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <Link href={`/h/${selected.clinic_slug}/reception`} className="rounded-lg bg-indigo-600 px-3 py-3 text-center text-xs font-bold text-white hover:bg-indigo-500">
-                      Reception Dashboard ↗
-                    </Link>
-                    <Link href={`/h/${selected.clinic_slug}/doctor`} className="rounded-lg bg-purple-600 px-3 py-3 text-center text-xs font-bold text-white hover:bg-purple-500">
-                      Doctor Dashboard ↗
-                    </Link>
+                <div className="mt-6 border-t border-[#e6ede9] pt-5">
+                  <p className="text-xs text-[#4b5d58]">
+                    For privacy, company admins cannot open hospital patient queues directly. Copy
+                    the login links below and share them with the hospital’s own staff.
+                  </p>
+                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => copyLink(`/h/${selected.clinic_slug.toLowerCase()}/reception`, "reception")}
+                      className="mk-btn-secondary px-3 py-2.5 text-xs"
+                    >
+                      Copy reception URL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copyLink(`/h/${selected.clinic_slug.toLowerCase()}/doctor`, "doctor")}
+                      className="mk-btn-secondary px-3 py-2.5 text-xs"
+                    >
+                      Copy doctor URL
+                    </button>
                   </div>
                 </div>
               </section>

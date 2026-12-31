@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServer, slugToCode } from "@/lib/supabase";
+import { requireClinicStaff } from "@/lib/auth";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
   try {
@@ -19,6 +20,9 @@ export async function GET(
     if (cErr || !clinic) {
       return NextResponse.json({ error: `Hospital not found for code: ${code}` }, { status: 404 });
     }
+
+    const auth = await requireClinicStaff(req, clinic.id);
+    if (auth instanceof NextResponse) return auth;
 
     const [{ data: doctors }, { data: shifts }, { data: appointments }] = await Promise.all([
       db
@@ -42,11 +46,18 @@ export async function GET(
         .order("token_number", { ascending: true }),
     ]);
 
+    const scopedAppointments =
+      auth.role === "doctor" && auth.doctorId
+        ? (appointments ?? []).filter((a) => a.doctor_id === auth.doctorId)
+        : appointments ?? [];
+
     return NextResponse.json({
       clinic,
+      role: auth.role,
+      staffName: auth.fullName,
       doctors: doctors ?? [],
       shifts: shifts ?? [],
-      appointments: appointments ?? [],
+      appointments: scopedAppointments,
     });
   } catch (err) {
     return NextResponse.json(

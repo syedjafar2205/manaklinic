@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { InteractiveCallStage } from "@/components/website/InteractiveCallStage";
+import { DemoRequestForm } from "@/components/website/DemoRequestForm";
 
 export default function ManaKlinicWebsite() {
   return (
@@ -26,9 +27,14 @@ export default function ManaKlinicWebsite() {
             </a>
           </nav>
 
-          <a href="#book-demo" className="mk-btn-primary px-5 py-2.5 text-sm">
-            Book a demo
-          </a>
+          <div className="flex items-center gap-3">
+            <Link href="/login" className="hidden text-sm font-medium text-[#4b5d58] hover:text-[#111c1a] sm:inline">
+              Sign in
+            </Link>
+            <a href="#book-demo" className="mk-btn-primary px-5 py-2.5 text-sm">
+              Book a demo
+            </a>
+          </div>
         </div>
       </header>
 
@@ -387,25 +393,18 @@ export default function ManaKlinicWebsite() {
 
             <div
               id="book-demo"
-              className="mt-14 flex flex-col items-start justify-between gap-6 rounded-3xl bg-[#0d5c4e] p-8 text-white sm:flex-row sm:items-center sm:p-10"
+              className="mt-14 space-y-6 rounded-3xl bg-[#0d5c4e] p-6 text-white sm:p-10"
             >
               <div className="max-w-xl">
                 <h3 className="text-2xl font-semibold sm:text-3xl">
                   See ManaKlinic with your own hospital shifts.
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-white/85">
-                  Bring one doctor’s morning and evening timings. We set up a live test instance
-                  with your hospital name and walk your staff through booking and check-in.
+                  Share one contact number and your city. Bring one doctor’s morning and evening
+                  timings and we will walk your staff through booking and check-in.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-3">
-                <Link
-                  href="/company"
-                  className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#0d5c4e] hover:bg-[#e6ede9]"
-                >
-                  Open control plane
-                </Link>
-              </div>
+              <DemoRequestForm />
             </div>
           </div>
         </section>
@@ -414,9 +413,14 @@ export default function ManaKlinicWebsite() {
       <footer className="border-t border-[#d4ddd8] bg-[#f5f7f5] py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 text-sm text-[#4b5d58] sm:px-8">
           <span>ManaKlinic — Clinic phone and queue automation</span>
-          <span>
-            AI does not diagnose or prescribe. Emergency calls are directed to 108 or 112.
-          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/privacy" className="hover:text-[#111c1a]">
+              Privacy notice
+            </Link>
+            <Link href="/login" className="hover:text-[#111c1a]">
+              Staff sign in
+            </Link>
+          </div>
         </div>
       </footer>
     </div>
