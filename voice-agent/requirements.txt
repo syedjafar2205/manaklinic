@@ -1,0 +1,4 @@
+httpx>=0.27.0
+python-dotenv>=1.0.1
+# Uncomment on Linux VPS / LiveKit server for full real-time audio calling:
+# pipecat-ai[silero,sarvam,openai,livekit]>=0.0.50

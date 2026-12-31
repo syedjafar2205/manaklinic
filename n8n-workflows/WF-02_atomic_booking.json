@@ -1,0 +1,169 @@
+{
+  "name": "WF-02: Atomic Booking, Token & Live Queue Link",
+  "nodes": [
+    {
+      "id": "wf02-trig",
+      "name": "Booking Trigger (WA or Voice)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        300
+      ],
+      "webhookId": "clinicos-v2-book",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "appointments/book",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf02-rpc",
+      "name": "Book Appointment Atomic",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM book_appointment_atomic($1::uuid, $2::uuid, $3::timestamptz, $4::booking_source, $5::boolean, $6::text, 'system:n8n');",
+        "options": {
+          "queryReplacement": "={{ [$json.body.patient_id, $json.body.doctor_id, $json.body.slot_start, $json.body.source || 'whatsapp', $json.body.require_payment || false, $json.body.notes || null] }}"
+        }
+      }
+    },
+    {
+      "id": "wf02-if",
+      "name": "Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "wf02-wa",
+      "name": "Send Token + Live Queue Link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        940,
+        220
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_PHONE_NUMBER_ID }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.META_ACCESS_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Booking Trigger (WA or Voice)').item.json.body.phone_e164.replace('+', ''), type: 'text', text: { body: 'Appointment Confirmed \u2705\\nToken #: ' + $json.token_number + '\\nBooking Code: ' + $json.booking_code + '\\n\\nTrack your live queue & arrival time:\\n' + $env.DASHBOARD_URL + '/queue/' + $json.booking_code } } }}"
+      }
+    },
+    {
+      "id": "wf02-res",
+      "name": "Respond Booking Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1180,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ...$('Book Appointment Atomic').item.json, queue_url: $env.DASHBOARD_URL + '/queue/' + $('Book Appointment Atomic').item.json.booking_code } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Booking Trigger (WA or Voice)": {
+      "main": [
+        [
+          {
+            "node": "Book Appointment Atomic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Appointment Atomic": {
+      "main": [
+        [
+          {
+            "node": "Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success?": {
+      "main": [
+        [
+          {
+            "node": "Send Token + Live Queue Link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Booking Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Token + Live Queue Link": {
+      "main": [
+        [
+          {
+            "node": "Respond Booking Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "WF-06"
+  },
+  "active": false
+}

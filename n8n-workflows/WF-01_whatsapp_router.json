@@ -1,0 +1,317 @@
+{
+  "name": "WF-01: Multi-Tenant WhatsApp Router (Telugu/English/Hinglish)",
+  "nodes": [
+    {
+      "id": "wf01-get",
+      "name": "GET Meta Verify",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        160,
+        120
+      ],
+      "webhookId": "wa-v2-verify",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf01-get-ok",
+      "name": "Verify Token & Challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        420,
+        120
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.verify_token'] === $env.META_VERIFY_TOKEN ? $json.query['hub.challenge'] : 'FORBIDDEN' }}",
+        "options": {
+          "responseCode": "={{ $json.query['hub.verify_token'] === $env.META_VERIFY_TOKEN ? 200 : 403 }}"
+        }
+      }
+    },
+    {
+      "id": "wf01-post",
+      "name": "POST WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        160,
+        360
+      ],
+      "webhookId": "wa-v2-inbound",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "wf01-hmac",
+      "name": "Verify HMAC & Pre-Filter Safety",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        360
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst sig = $json.headers['x-hub-signature-256'] || '';\nconst raw = JSON.stringify($json.body);\nconst expected = 'sha256=' + crypto.createHmac('sha256', $env.META_APP_SECRET || '').update(raw).digest('hex');\nconst sigValid = sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));\nconst value = $json.body?.entry?.[0]?.changes?.[0]?.value || {};\nconst phoneNumberId = value.metadata?.phone_number_id || '';\nconst msg = value.messages?.[0];\nif (!msg) return [{ json: { sigValid, eventType: 'ignore' } }];\nconst text = msg.text?.body || msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || '';\nconst isOptOut = /^(stop|unsubscribe|opt ?out|band karo)$/i.test(text.trim());\nconst isEmergency = /\\b(chest pain|heart attack|breathing|saans nahi|gunde noppi|unconscious|behosh|bleeding|suicide|poison|stroke|seizure)\\b/i.test(text);\nreturn [{ json: { sigValid, eventType: 'message', phoneNumberId, messageId: msg.id, from: '+' + msg.from, msgType: msg.type, text, isOptOut, isEmergency } }];"
+      }
+    },
+    {
+      "id": "wf01-tenant",
+      "name": "Resolve Clinic Tenant",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        640,
+        360
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.id AS clinic_id, c.name, c.emergency_phone_e164, c.reception_phone_e164, c.faq_payload FROM clinic_channels cc JOIN clinics c ON c.id = cc.clinic_id WHERE cc.whatsapp_phone_number_id = $1 AND cc.active = TRUE LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$json.phoneNumberId] }}"
+        }
+      }
+    },
+    {
+      "id": "wf01-dedup",
+      "name": "Deduplicate Message",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        880,
+        360
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO message_deduplication (whatsapp_message_id, clinic_id) VALUES ($1, $2::uuid) ON CONFLICT DO NOTHING RETURNING whatsapp_message_id;",
+        "options": {
+          "queryReplacement": "={{ [$('Verify HMAC & Pre-Filter Safety').item.json.messageId, $json.clinic_id] }}"
+        }
+      }
+    },
+    {
+      "id": "wf01-classifier",
+      "name": "Intent Text Classifier",
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        360
+      ],
+      "parameters": {
+        "inputText": "={{ $('Verify HMAC & Pre-Filter Safety').item.json.text }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "book",
+              "description": "Patient wants to book an appointment or check open slots in English, Telugu, or Hinglish."
+            },
+            {
+              "category": "reschedule",
+              "description": "Patient wants to move an existing appointment to another date/time."
+            },
+            {
+              "category": "cancel",
+              "description": "Patient wants to cancel an appointment."
+            },
+            {
+              "category": "faq",
+              "description": "Patient asks clinic address, timings, fees, parking, or report info (no diagnosis)."
+            },
+            {
+              "category": "emergency",
+              "description": "Severe/acute emergency symptom: chest pain, breathing difficulty, bleeding, unconscious, self-harm."
+            },
+            {
+              "category": "human",
+              "description": "Patient wants to talk to clinic staff."
+            }
+          ]
+        },
+        "options": {
+          "enableAutoFixing": true,
+          "systemPromptTemplate": "Classify Telugu/English/Hinglish patient messages safely. Never diagnose or prescribe. Current IST: {{ $now.setZone('Asia/Kolkata').toISO() }}"
+        }
+      }
+    },
+    {
+      "id": "wf01-llm",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1140,
+        580
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0
+        }
+      }
+    },
+    {
+      "id": "wf01-extractor",
+      "name": "Entity Extractor (Telugu/English/Hinglish)",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        280
+      ],
+      "parameters": {
+        "text": "={{ $('Verify HMAC & Pre-Filter Safety').item.json.text }}",
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"detected_language\":{\"type\":\"string\"},\"department_hint\":{\"type\":\"string\"},\"doctor_name\":{\"type\":\"string\"},\"date_iso\":{\"type\":\"string\"},\"time_preference\":{\"type\":\"string\",\"enum\":[\"morning\",\"afternoon\",\"evening\"]}}}",
+        "options": {
+          "systemPromptTemplate": "Extract appointment entities without asking language preference. Reference IST date: {{ $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd') }}. repu/kal=+1 day, ellundi/parso=+2 days."
+        }
+      }
+    },
+    {
+      "id": "wf01-gate",
+      "name": "HMAC Valid & Safe Message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        520,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.sigValid && $json.eventType === 'message' && !$json.isOptOut && !$json.isEmergency }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "GET Meta Verify": {
+      "main": [
+        [
+          {
+            "node": "Verify Token & Challenge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST WhatsApp Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC & Pre-Filter Safety",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC & Pre-Filter Safety": {
+      "main": [
+        [
+          {
+            "node": "HMAC Valid & Safe Message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Clinic Tenant": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate Message": {
+      "main": [
+        [
+          {
+            "node": "Intent Text Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Intent Text Classifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Entity Extractor (Telugu/English/Hinglish)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent Text Classifier": {
+      "main": [
+        [
+          {
+            "node": "Entity Extractor (Telugu/English/Hinglish)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HMAC Valid & Safe Message?": {
+      "main": [
+        [
+          {
+            "node": "Resolve Clinic Tenant",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "WF-06"
+  },
+  "active": false
+}

@@ -1,0 +1,75 @@
+{
+  "name": "WF-06: Global Error Handler (PII Masked)",
+  "nodes": [
+    {
+      "id": "wf06-trig",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wf06-mask",
+      "name": "Mask PII From Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const raw = JSON.stringify($json.execution?.error || {});\nconst masked = raw.replace(/\\+?\\d[\\d\\s-]{8,14}\\d/g, '[REDACTED_PHONE]').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, '[REDACTED_EMAIL]');\nreturn [{ json: { workflow: $json.workflow?.name || 'unknown', node: $json.execution?.lastNodeExecuted || 'unknown', error: masked.slice(0, 600), executionId: $json.execution?.id || 'n/a' } }];"
+      }
+    },
+    {
+      "id": "wf06-alert",
+      "name": "Send Admin Alert Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ADMIN_ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { text: 'ClinicOS Alert\\n\u2022 Workflow: ' + $json.workflow + '\\n\u2022 Node: ' + $json.node + '\\n\u2022 Exec: ' + $json.executionId + '\\n\u2022 Error: ' + $json.error } }}"
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Mask PII From Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mask PII From Error": {
+      "main": [
+        [
+          {
+            "node": "Send Admin Alert Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false
+}

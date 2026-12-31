@@ -1,0 +1,143 @@
+{
+  "name": "WF-08: Retell AI Voice Receptionist Tools (ClinicOS Bridge)",
+  "nodes": [
+    {
+      "id": "wf08-slots-hook",
+      "name": "POST Retell Check Availability",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 140],
+      "webhookId": "retell-check-slots",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice/retell/check-availability",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf08-slots-q",
+      "name": "Query Live Slots (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [440, 140],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT slot_start, slot_label_ist, period FROM get_available_slots($1::uuid, $2::date, FALSE) LIMIT 6;",
+        "options": {
+          "queryReplacement": "={{ [$json.body.args.doctor_id, $json.body.args.date_iso] }}"
+        }
+      }
+    },
+    {
+      "id": "wf08-slots-res",
+      "name": "Return Slots to Retell",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [700, 140],
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "wf08-book-hook",
+      "name": "POST Retell Book Appointment",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 340],
+      "webhookId": "retell-book-appt",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice/retell/book-appointment",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf08-book-q",
+      "name": "Book Atomic (source=ai_voice_call)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [440, 340],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM book_appointment_atomic($1::uuid, $2::uuid, $3::timestamptz, 'ai_voice_call'::booking_source, FALSE, $4::text, 'retell:voice');",
+        "options": {
+          "queryReplacement": "={{ [$json.body.args.patient_id, $json.body.args.doctor_id, $json.body.args.slot_start, $json.body.args.notes || 'Booked via Retell AI'] }}"
+        }
+      }
+    },
+    {
+      "id": "wf08-book-wa",
+      "name": "Send WhatsApp Token + Queue Link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 340],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_PHONE_NUMBER_ID }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.META_ACCESS_TOKEN }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('POST Retell Book Appointment').item.json.body.args.phone_e164.replace('+', ''), type: 'text', text: { body: 'Appointment Confirmed ✅\\nToken #: ' + $json.token_number + '\\nBooking Code: ' + $json.booking_code + '\\n\\nTrack live queue:\\n' + $env.DASHBOARD_URL + '/queue/' + $json.booking_code } } }}"
+      }
+    },
+    {
+      "id": "wf08-book-res",
+      "name": "Return Booking to Retell",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 340],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ...$('Book Atomic (source=ai_voice_call)').item.json, queue_url: $env.DASHBOARD_URL + '/queue/' + $('Book Atomic (source=ai_voice_call)').item.json.booking_code } }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "wf08-log-hook",
+      "name": "POST Retell Call Ended Log",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 540],
+      "webhookId": "retell-call-log",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice/retell/call-ended",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf08-log-q",
+      "name": "Insert voice_calls Row",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [440, 540],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO voice_calls (clinic_id, caller_phone_e164, detected_language, duration_seconds, outcome) VALUES ($1::uuid, $2, $3, $4::int, $5);",
+        "options": {
+          "queryReplacement": "={{ [$json.body.clinic_id, $json.body.from_number, $json.body.detected_language || 'auto', $json.body.duration_seconds || 0, $json.body.outcome || 'booked'] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "POST Retell Check Availability": { "main": [[{ "node": "Query Live Slots (Postgres)", "type": "main", "index": 0 }]] },
+    "Query Live Slots (Postgres)": { "main": [[{ "node": "Return Slots to Retell", "type": "main", "index": 0 }]] },
+    "POST Retell Book Appointment": { "main": [[{ "node": "Book Atomic (source=ai_voice_call)", "type": "main", "index": 0 }]] },
+    "Book Atomic (source=ai_voice_call)": { "main": [[{ "node": "Send WhatsApp Token + Queue Link", "type": "main", "index": 0 }]] },
+    "Send WhatsApp Token + Queue Link": { "main": [[{ "node": "Return Booking to Retell", "type": "main", "index": 0 }]] },
+    "POST Retell Call Ended Log": { "main": [[{ "node": "Insert voice_calls Row", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata", "errorWorkflow": "WF-06" },
+  "active": false
+}

@@ -1,0 +1,146 @@
+{
+  "name": "WF-00: 1-Click Hospital Tenant Provisioner",
+  "nodes": [
+    {
+      "id": "wf00-hook",
+      "name": "POST Provision Hospital",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        300
+      ],
+      "webhookId": "clinicos-v2-provision",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tenants/provision",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf00-auth",
+      "name": "Verify Super-Admin Key",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.headers['x-superadmin-key'] }}",
+              "rightValue": "={{ $env.SUPERADMIN_API_KEY }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "wf00-401",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        460
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, error: 'UNAUTHORIZED' } }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "wf00-rpc",
+      "name": "Run provision_new_clinic",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        680,
+        220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT provision_new_clinic($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.body)] }}"
+        }
+      }
+    },
+    {
+      "id": "wf00-201",
+      "name": "Respond 201 Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        940,
+        220
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ...$json.result, dashboard_url: $env.DASHBOARD_URL + '/dashboard?clinic=' + $json.result.code } }}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    }
+  ],
+  "connections": {
+    "POST Provision Hospital": {
+      "main": [
+        [
+          {
+            "node": "Verify Super-Admin Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Super-Admin Key": {
+      "main": [
+        [
+          {
+            "node": "Run provision_new_clinic",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run provision_new_clinic": {
+      "main": [
+        [
+          {
+            "node": "Respond 201 Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "WF-06"
+  },
+  "active": false
+}

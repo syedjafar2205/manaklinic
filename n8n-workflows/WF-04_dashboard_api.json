@@ -1,0 +1,157 @@
+{
+  "name": "WF-04: Dashboard API (Today Queue, Status & Doctor Leave)",
+  "nodes": [
+    {
+      "id": "wf04-today",
+      "name": "GET Dashboard Today",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        160
+      ],
+      "webhookId": "clinicos-v2-today",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "dashboard/today",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf04-today-q",
+      "name": "Query Today Queue",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        440,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT a.id, a.booking_code, a.token_number, a.status, a.source, a.fee_amount, a.slot_start, p.full_name AS patient_name, d.name AS doctor_name, d.room_floor, dept.name AS department FROM appointments a JOIN patients p ON p.id = a.patient_id JOIN doctors d ON d.id = a.doctor_id JOIN departments dept ON dept.id = a.department_id WHERE a.clinic_id = $1::uuid AND a.appointment_date = (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE ORDER BY d.name, a.token_number;",
+        "options": {
+          "queryReplacement": "={{ [$json.query.clinic_id] }}"
+        }
+      }
+    },
+    {
+      "id": "wf04-today-res",
+      "name": "Respond Today JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        160
+      ],
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "wf04-leave",
+      "name": "POST Doctor Leave",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        400
+      ],
+      "webhookId": "clinicos-v2-leave",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "doctors/leave",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf04-leave-q",
+      "name": "Insert Leave & Cancel Impacted",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH ins AS (INSERT INTO doctor_leaves_and_overrides (doctor_id, leave_date, reason, is_emergency) VALUES ($1::uuid, $2::date, $3, TRUE) RETURNING id) UPDATE appointments SET status = 'cancelled', cancelled_at = NOW(), cancellation_reason = 'doctor_leave' WHERE doctor_id = $1::uuid AND appointment_date = $2::date AND status IN ('confirmed', 'checked_in', 'pending_payment') RETURNING id, booking_code, patient_id;",
+        "options": {
+          "queryReplacement": "={{ [$json.body.doctor_id, $json.body.leave_date, $json.body.reason || 'Emergency leave'] }}"
+        }
+      }
+    },
+    {
+      "id": "wf04-leave-res",
+      "name": "Respond Leave Impact",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        400
+      ],
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "GET Dashboard Today": {
+      "main": [
+        [
+          {
+            "node": "Query Today Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Today Queue": {
+      "main": [
+        [
+          {
+            "node": "Respond Today JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Doctor Leave": {
+      "main": [
+        [
+          {
+            "node": "Insert Leave & Cancel Impacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Leave & Cancel Impacted": {
+      "main": [
+        [
+          {
+            "node": "Respond Leave Impact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "WF-06"
+  },
+  "active": false
+}
